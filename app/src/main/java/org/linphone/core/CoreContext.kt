@@ -44,6 +44,7 @@ import androidx.annotation.WorkerThread
 import androidx.core.text.isDigitsOnly
 import androidx.lifecycle.MutableLiveData
 import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlin.system.exitProcess
 import org.linphone.BuildConfig
 import org.linphone.LinphoneApplication.Companion.coreContext
@@ -817,6 +818,79 @@ class CoreContext
                 PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
                 "${context.packageName};proximity_sensor"
             )
+        }
+
+        ensureFcmPushConfigured()
+    }
+
+    @WorkerThread
+    private fun ensureFcmPushConfigured() {
+        core.isPushNotificationEnabled = true
+
+        val existingConfig = core.pushNotificationConfig
+        if (!existingConfig?.prid.isNullOrEmpty() && !existingConfig?.param.isNullOrEmpty()) {
+            Log.i(
+                "$TAG Push notification config already populated (provider=[${existingConfig?.provider}], param=[${existingConfig?.param}])"
+            )
+            return
+        }
+
+        Log.i("$TAG Fetching FCM token explicitly to configure push notifications")
+        FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+            if (!task.isSuccessful) {
+                Log.e("$TAG Failed to fetch FCM token: ${task.exception}")
+                return@addOnCompleteListener
+            }
+
+            val token = task.result
+            if (token.isNullOrEmpty()) {
+                Log.e("$TAG Fetched FCM token is null or empty")
+                return@addOnCompleteListener
+            }
+
+            postOnCoreThread { core ->
+                val senderIdRes = context.resources.getIdentifier(
+                    "gcm_defaultSenderId",
+                    "string",
+                    context.packageName
+                )
+                val senderId = if (senderIdRes != 0) context.getString(senderIdRes) else ""
+
+                core.isPushNotificationEnabled = true
+                core.didRegisterForRemotePushWithStringifiedToken(token)
+
+                val currentConfig = core.pushNotificationConfig
+                if (currentConfig != null && (currentConfig.provider.isNullOrEmpty() || currentConfig.param.isNullOrEmpty() || currentConfig.prid.isNullOrEmpty())) {
+                    val cloned = currentConfig.clone()
+                    if (cloned.provider.isNullOrEmpty()) {
+                        cloned.provider = "fcm"
+                    }
+                    if (cloned.param.isNullOrEmpty() && senderId.isNotEmpty()) {
+                        cloned.param = senderId
+                    }
+                    if (cloned.prid.isNullOrEmpty()) {
+                        cloned.prid = token
+                    }
+                    core.pushNotificationConfig = cloned
+                }
+
+                val finalConfig = core.pushNotificationConfig
+                Log.i(
+                    "$TAG FCM push configured: available=[${core.isPushNotificationAvailable}], provider=[${finalConfig?.provider}], param=[${finalConfig?.param}], pridLength=[${finalConfig?.prid?.length ?: 0}]"
+                )
+
+                for (account in core.accountList) {
+                    val params = account.params
+                    val domain = params.identityAddress?.domain
+                    if (domain in corePreferences.pushNotificationCompatibleDomains && !params.pushNotificationAllowed) {
+                        val clonedParams = params.clone()
+                        clonedParams.pushNotificationAllowed = true
+                        account.params = clonedParams
+                    }
+                }
+
+                core.refreshRegisters()
+            }
         }
     }
 
