@@ -38,17 +38,35 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Set up Android SDK command-line tools
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-37'
+          cmdline-tools-version: '15859902'
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
 
-      - name: Verify Android SDK platform
+      - name: Resolve and install Android API 37
         shell: bash
         run: |
           set -euo pipefail
           command -v sdkmanager
           sdkmanager --version
-          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
+          sdkmanager --list --channel=3 > "$RUNNER_TEMP/android-packages.txt"
+          echo "Available API 37 platforms and build tools:"
+          grep -E 'platforms;android-37|build-tools;37\.' "$RUNNER_TEMP/android-packages.txt" || true
+          platform=""
+          for candidate in platforms\;android-37.0 platforms\;android-37; do
+            if awk -F '|' -v p="$candidate" '{gsub(/^[ \t]+|[ \t]+$/, "", $1); if ($1 == p) found=1} END {exit !found}' "$RUNNER_TEMP/android-packages.txt"; then
+              platform="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$platform" ]]; then
+            echo "::error::No numeric API 37 base platform is available in the SDK repository (including preview channels)."
+            exit 1
+          fi
+          sdkmanager --install --channel=3 "$platform"
+          test -f "$ANDROID_HOME/platforms/${platform#platforms;}/android.jar"
+          echo "Installed $platform"
           chmod +x gradlew
 
       - name: Prepare release signing
