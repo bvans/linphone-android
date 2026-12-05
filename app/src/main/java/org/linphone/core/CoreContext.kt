@@ -1260,6 +1260,15 @@ class CoreContext
         val intent = LinphoneUtils.getCallActivityIntent(context).apply {
             if (isIncoming) {
                 putExtra("IncomingCall", true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            }
+        }
+        if (isIncoming) {
+            try {
+                context.startActivity(intent)
+                return
+            } catch (e: Exception) {
+                Log.w("$TAG Direct startActivity for incoming call failed: $e, falling back to PendingIntent")
             }
         }
         val options = Compatibility.getPendingIntentActivityOptions(true)

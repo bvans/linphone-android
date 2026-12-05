@@ -842,6 +842,12 @@ class NotificationsManager
                     inCallServiceForegroundNotificationPublished = true
                     Log.i("$TAG Incoming call notification with ID [$notificationId] has been used to start service as foreground")
 
+                    if (!currentlyDisplayedIncomingCallFragment) {
+                        coreContext.postOnMainThread {
+                            coreContext.showCallActivity(isIncoming = true)
+                        }
+                    }
+
                     if (waitForInCallServiceForegroundToStopIt) {
                         Log.i("$TAG We were waiting for foreground Service to be started to stop it, doing it")
                         stopInCallForegroundService()
