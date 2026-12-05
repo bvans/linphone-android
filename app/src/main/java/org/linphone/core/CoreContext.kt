@@ -330,6 +330,10 @@ class CoreContext
                                 answerCall(call, true)
                             }, autoAnswerDelay.toLong())
                         }
+                    } else {
+                        postOnMainThread {
+                            showCallActivity(isIncoming = true)
+                        }
                     }
                 }
                 Call.State.IncomingEarlyMedia -> {
@@ -1251,13 +1255,17 @@ class CoreContext
     }
 
     @UiThread
-    fun showCallActivity() {
-        Log.i("$TAG Starting Call activity")
-        val intent = LinphoneUtils.getCallActivityIntent(context)
+    fun showCallActivity(isIncoming: Boolean = false) {
+        Log.i("$TAG Starting Call activity (isIncoming=[$isIncoming])")
+        val intent = LinphoneUtils.getCallActivityIntent(context).apply {
+            if (isIncoming) {
+                putExtra("IncomingCall", true)
+            }
+        }
         val options = Compatibility.getPendingIntentActivityOptions(true)
         val pendingIntent = PendingIntent.getActivity(
             context,
-            0,
+            if (isIncoming) 1 else 0,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             options.toBundle()
