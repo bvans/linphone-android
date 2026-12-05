@@ -1,0 +1,110 @@
+name: Android APK Build
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Build a release APK with repository signing secrets
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android SDK platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-37"
+          chmod +x gradlew
+
+      - name: Prepare release signing
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing signing secret: $name"
+              exit 1
+            fi
+          done
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/linphone-release.jks"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          def escape(s):
+              return s.replace('\\', '\\\\').replace('\r', '\\r').replace('\n', '\\n').replace(' ', '\\ ')
+          values = {
+              'storeFile': os.environ['RUNNER_TEMP'] + '/linphone-release.jks',
+              'storePassword': os.environ['STORE_PASSWORD'],
+              'keyAlias': os.environ['KEY_ALIAS'],
+              'keyPassword': os.environ['KEY_PASSWORD'],
+          }
+          Path('keystore.properties').write_text(''.join(k + '=' + escape(v) + '\n' for k, v in values.items()), encoding='ascii', errors='backslashreplace')
+          PY
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace -x ktlintFormat
+
+      - name: Build signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace -x ktlintFormat
+
+      - name: Verify APK signatures and generate checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          apksigner=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -n "$apksigner"
+          mkdir -p dist
+          find app/build/outputs/apk -type f -name '*.apk' -exec cp {} dist/ \;
+          cd dist
+          for apk in *.apk; do
+            "$apksigner" verify --print-certs "$apk"
+          done
+          sha256sum *.apk > SHA256SUMS.txt
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linphone-apk-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Clean signing material
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.release
+        run: rm -f "$RUNNER_TEMP/linphone-release.jks" keystore.properties
