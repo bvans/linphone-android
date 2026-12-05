@@ -548,17 +548,12 @@ class CoreContext
                 "$TAG New account configured: [${account.params.identityAddress?.asStringUriOnly()}]"
             )
             if (!account.params.isPushNotificationAvailable) {
-                if (!corePreferences.keepServiceAlive) {
-                    Log.w(
-                        "$TAG Newly added account (or the whole Core) doesn't support push notifications, enabling keep-alive foreground service..."
-                    )
-                    corePreferences.keepServiceAlive = true
-                    startKeepAliveService()
-                } else {
-                    Log.i(
-                        "$TAG Newly added account (or the whole Core) doesn't support push notifications but keep-alive foreground service is already enabled, nothing to do"
-                    )
-                }
+                // Push wake-up is the intended mechanism for this fork; do not
+                // auto-enable the keep-alive foreground service. It can still be
+                // turned on manually in settings if ever needed.
+                Log.w(
+                    "$TAG Newly added account (or the whole Core) doesn't support push notifications, keep-alive foreground service left disabled"
+                )
             }
         }
 
