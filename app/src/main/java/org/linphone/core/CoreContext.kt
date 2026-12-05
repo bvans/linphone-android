@@ -831,14 +831,6 @@ class CoreContext
     private fun ensureFcmPushConfigured() {
         core.isPushNotificationEnabled = true
 
-        val existingConfig = core.pushNotificationConfig
-        if (!existingConfig?.prid.isNullOrEmpty() && !existingConfig?.param.isNullOrEmpty()) {
-            Log.i(
-                "$TAG Push notification config already populated (provider=[${existingConfig?.provider}], param=[${existingConfig?.param}])"
-            )
-            return
-        }
-
         Log.i("$TAG Fetching FCM token explicitly to configure push notifications")
         FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
             if (!task.isSuccessful) {
@@ -860,6 +852,9 @@ class CoreContext
                 )
                 val senderId = if (senderIdRes != 0) context.getString(senderIdRes) else ""
 
+                val previousPrid = core.pushNotificationConfig?.prid
+                val wasAvailable = core.isPushNotificationAvailable
+
                 core.isPushNotificationEnabled = true
                 core.didRegisterForRemotePushWithStringifiedToken(token)
 
@@ -871,7 +866,7 @@ class CoreContext
                     if (currentConfig.param.isNullOrEmpty() && senderId.isNotEmpty()) {
                         currentConfig.param = senderId
                     }
-                    if (currentConfig.prid.isNullOrEmpty()) {
+                    if (currentConfig.prid != token) {
                         currentConfig.prid = token
                     }
                 }
@@ -881,6 +876,7 @@ class CoreContext
                     "$TAG FCM push configured: available=[${core.isPushNotificationAvailable}], provider=[${finalConfig?.provider}], param=[${finalConfig?.param}], pridLength=[${finalConfig?.prid?.length ?: 0}]"
                 )
 
+                var updatedAccount = false
                 for (account in core.accountList) {
                     val params = account.params
                     val domain = params.identityAddress?.domain
@@ -888,10 +884,13 @@ class CoreContext
                         val clonedParams = params.clone()
                         clonedParams.pushNotificationAllowed = true
                         account.params = clonedParams
+                        updatedAccount = true
                     }
                 }
 
-                core.refreshRegisters()
+                if (token != previousPrid || !wasAvailable || updatedAccount) {
+                    core.refreshRegisters()
+                }
             }
         }
     }
