@@ -860,18 +860,16 @@ class CoreContext
                 core.didRegisterForRemotePushWithStringifiedToken(token)
 
                 val currentConfig = core.pushNotificationConfig
-                if (currentConfig != null && (currentConfig.provider.isNullOrEmpty() || currentConfig.param.isNullOrEmpty() || currentConfig.prid.isNullOrEmpty())) {
-                    val cloned = currentConfig.clone()
-                    if (cloned.provider.isNullOrEmpty()) {
-                        cloned.provider = "fcm"
+                if (currentConfig != null) {
+                    if (currentConfig.provider.isNullOrEmpty()) {
+                        currentConfig.provider = "fcm"
                     }
-                    if (cloned.param.isNullOrEmpty() && senderId.isNotEmpty()) {
-                        cloned.param = senderId
+                    if (currentConfig.param.isNullOrEmpty() && senderId.isNotEmpty()) {
+                        currentConfig.param = senderId
                     }
-                    if (cloned.prid.isNullOrEmpty()) {
-                        cloned.prid = token
+                    if (currentConfig.prid.isNullOrEmpty()) {
+                        currentConfig.prid = token
                     }
-                    core.pushNotificationConfig = cloned
                 }
 
                 val finalConfig = core.pushNotificationConfig
