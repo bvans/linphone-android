@@ -14,11 +14,24 @@
         android:layout_height="@dimen/call_main_actions_menu_height"
         android:background="@drawable/shape_call_bottom_sheet_background">
 
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/guideline_decline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.265" />
+
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/guideline_accept"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.735" />
+
         <ImageView
             android:id="@+id/hang_up"
             android:layout_width="wrap_content"
             android:layout_height="@dimen/call_button_size"
-            android:layout_marginEnd="30dp"
             android:background="@drawable/squircle_red_button_background"
             android:onClick="@{() -> viewModel.hangUp()}"
             android:paddingStart="30dp"
@@ -27,11 +40,10 @@
             android:paddingBottom="15dp"
             android:src="@drawable/phone_disconnect"
             android:contentDescription="@string/content_description_hang_up_call"
-            app:layout_constraintHorizontal_chainStyle="packed"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@id/answer_call"
-            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintStart_toStartOf="@id/guideline_decline"
+            app:layout_constraintEnd_toEndOf="@id/guideline_decline"
             app:tint="@color/bc_white" />
 
         <ImageView
@@ -48,8 +60,8 @@
             android:contentDescription="@{viewModel.isVideoEnabled ? @string/content_description_answer_video_call : @string/content_description_answer_audio_call}"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toEndOf="@id/hang_up"
+            app:layout_constraintStart_toStartOf="@id/guideline_accept"
+            app:layout_constraintEnd_toEndOf="@id/guideline_accept"
             app:tint="@color/bc_white" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
