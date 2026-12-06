@@ -51,6 +51,7 @@ import org.linphone.LinphoneApplication.Companion.coreContext
 import org.linphone.LinphoneApplication.Companion.corePreferences
 import org.linphone.compatibility.Compatibility
 import org.linphone.contacts.ContactsManager
+import org.linphone.core.tools.AndroidPlatformHelper
 import org.linphone.core.tools.Log
 import org.linphone.notifications.GmsFcmTokenHelper
 import org.linphone.notifications.NotificationsManager
@@ -873,18 +874,22 @@ class CoreContext
             val wasAvailable = core.isPushNotificationAvailable
 
             core.isPushNotificationEnabled = true
-            core.didRegisterForRemotePushWithStringifiedToken(token)
-
-            val currentConfig = core.pushNotificationConfig
-            if (currentConfig != null) {
-                if (currentConfig.provider.isNullOrEmpty()) {
-                    currentConfig.provider = "fcm"
-                }
-                if (currentConfig.param.isNullOrEmpty() && senderId.isNotEmpty()) {
-                    currentConfig.param = senderId
-                }
-                if (currentConfig.prid != token) {
-                    currentConfig.prid = token
+            if (AndroidPlatformHelper.isReady()) {
+                AndroidPlatformHelper.instance().setPushToken(token)
+            } else {
+                core.didRegisterForRemotePushWithStringifiedToken(token)
+                val clonedConfig = core.pushNotificationConfig?.clone()
+                if (clonedConfig != null) {
+                    if (clonedConfig.provider.isNullOrEmpty()) {
+                        clonedConfig.provider = "fcm"
+                    }
+                    if (clonedConfig.param.isNullOrEmpty() && senderId.isNotEmpty()) {
+                        clonedConfig.param = senderId
+                    }
+                    if (clonedConfig.prid != token) {
+                        clonedConfig.prid = token
+                    }
+                    core.pushNotificationConfig = clonedConfig
                 }
             }
 
