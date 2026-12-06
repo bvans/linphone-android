@@ -878,19 +878,6 @@ class CoreContext
                 AndroidPlatformHelper.instance().setPushToken(token)
             } else {
                 core.didRegisterForRemotePushWithStringifiedToken(token)
-                val clonedConfig = core.pushNotificationConfig?.clone()
-                if (clonedConfig != null) {
-                    if (clonedConfig.provider.isNullOrEmpty()) {
-                        clonedConfig.provider = "fcm"
-                    }
-                    if (clonedConfig.param.isNullOrEmpty() && senderId.isNotEmpty()) {
-                        clonedConfig.param = senderId
-                    }
-                    if (clonedConfig.prid != token) {
-                        clonedConfig.prid = token
-                    }
-                    core.pushNotificationConfig = clonedConfig
-                }
             }
 
             val finalConfig = core.pushNotificationConfig
