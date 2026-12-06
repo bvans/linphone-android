@@ -126,22 +126,38 @@ android {
             }
     }
 
-    val keystorePropertiesFile = rootProject.file("keystore.properties")
     val keystoreProperties = Properties()
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+    val candidatePropsFiles = listOf(
+        rootProject.file("keystore.properties"),
+        File(System.getProperty("user.home"), ".android-signing/keystore.properties"),
+    )
+    var resolvedKeyStore: File? = null
+    for (propsFile in candidatePropsFiles) {
+        if (!propsFile.exists()) continue
+        val props = Properties()
+        FileInputStream(propsFile).use { props.load(it) }
+        val storePath = props.getProperty("storeFile").orEmpty().trim()
+        if (storePath.isEmpty()) continue
+        val candidateStore = if (File(storePath).isAbsolute) File(storePath) else project.file(storePath)
+        if (candidateStore.exists()) {
+            keystoreProperties.putAll(props)
+            resolvedKeyStore = candidateStore
+            println("Resolved signing keystore from [${propsFile.absolutePath}] -> [${candidateStore.absolutePath}]")
+            break
+        }
+    }
 
     signingConfigs {
         create("release") {
-            val keyStorePath = keystoreProperties["storeFile"] as String
-            val keyStore = project.file(keyStorePath)
-            if (keyStore.exists()) {
+            val keyStore = resolvedKeyStore
+            if (keyStore != null && keyStore.exists()) {
                 storeFile = keyStore
                 storePassword = keystoreProperties["storePassword"] as String
                 keyAlias = keystoreProperties["keyAlias"] as String
                 keyPassword = keystoreProperties["keyPassword"] as String
-                println("Signing config release is using keystore [$storeFile]")
+                println("Signing config release/debug is using fixed keystore [$storeFile]")
             } else {
-                println("Keystore [$storeFile] doesn't exists!")
+                println("Fixed keystore not found; debug build will use default Android debug keystore")
             }
         }
     }
@@ -150,6 +166,9 @@ android {
         getByName("debug") {
             if (useDifferentPackageNameForDebugBuild) {
                 applicationIdSuffix = ".debug"
+            }
+            if (resolvedKeyStore != null) {
+                signingConfig = signingConfigs.getByName("release")
             }
             isDebuggable = true
             isJniDebuggable = true

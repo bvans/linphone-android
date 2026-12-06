@@ -69,16 +69,24 @@ jobs:
           echo "Installed $platform"
           chmod +x gradlew
 
-      - name: Prepare release signing
-        if: github.event_name == 'workflow_dispatch' && inputs.release
+      - name: Prepare fixed signing keystore
         shell: bash
         env:
+          REQUIRE_RELEASE_SIGNING: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          if [[ -z "${KEYSTORE_BASE64}" ]]; then
+            if [[ "${REQUIRE_RELEASE_SIGNING}" == "true" ]]; then
+              echo "::error::Missing signing secret: KEYSTORE_BASE64"
+              exit 1
+            fi
+            echo "No fixed signing keystore secret configured; falling back to default debug keystore."
+            exit 0
+          fi
           for name in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
             if [[ -z "${!name}" ]]; then
               echo "::error::Missing signing secret: $name"
@@ -131,5 +139,5 @@ jobs:
           retention-days: 30
 
       - name: Clean signing material
-        if: always() && github.event_name == 'workflow_dispatch' && inputs.release
+        if: always()
         run: rm -f "$RUNNER_TEMP/linphone-release.jks" keystore.properties
