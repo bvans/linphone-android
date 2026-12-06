@@ -842,6 +842,11 @@ class NotificationsManager
                     inCallServiceForegroundNotificationPublished = true
                     Log.i("$TAG Incoming call notification with ID [$notificationId] has been used to start service as foreground")
 
+                    // Also post directly via NotificationManager so that even if Android 12+/13
+                    // defers or suppresses the foreground service notification (e.g. under background
+                    // restriction), the incoming call notification and its fullScreenIntent still enqueue immediately.
+                    notify(notificationId, notification)
+
                     if (!currentlyDisplayedIncomingCallFragment) {
                         coreContext.postOnMainThread {
                             coreContext.showCallActivity(isIncoming = true)
@@ -853,13 +858,20 @@ class NotificationsManager
                         stopInCallForegroundService()
                     }
                 } else {
-                    Log.e("$TAG Failed to start incoming call foreground Service!")
+                    Log.e("$TAG Failed to start incoming call foreground Service! Falling back to direct notify()")
+                    notify(notificationId, notification)
+                    if (!currentlyDisplayedIncomingCallFragment) {
+                        coreContext.postOnMainThread {
+                            coreContext.showCallActivity(isIncoming = true)
+                        }
+                    }
                 }
             } else {
                 Log.e("$TAG POST_NOTIFICATIONS permission isn't granted, don't start foreground Service!")
             }
         } else {
-            Log.w("$TAG Core Foreground Service hasn't started yet...")
+            Log.w("$TAG Core Foreground Service hasn't started yet, posting incoming call notification directly...")
+            notify(notificationId, notification)
         }
     }
 
@@ -1513,6 +1525,7 @@ class NotificationsManager
             setShowWhen(true)
             setAutoCancel(false)
             setOngoing(true)
+            setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             setContentIntent(pendingIntent)
             setFullScreenIntent(pendingIntent, true)
         }
