@@ -89,6 +89,8 @@
     <string name="notification_missed_group_call">未接群组来电自%s</string>
     <string name="notification_missed_calls">%s未接来电</string>
     <string name="notification_missed_call_title">未接来电</string>
+    <string name="notification_declined_call">已拒接来自 %s 的来电</string>
+    <string name="notification_declined_call_title">已拒接来电</string>
     <string name="notification_push_received_title">&appName;</string>
     <string name="notification_push_received_message">搜索新消息</string>
     <string name="notification_file_transfer_title">&appName;</string>

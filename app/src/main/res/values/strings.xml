@@ -103,6 +103,8 @@
     <string name="notification_missed_group_call">Missed group call: %s</string>
     <string name="notification_missed_calls">%s missed calls</string>
     <string name="notification_missed_call_title">Missed call</string>
+    <string name="notification_declined_call">Declined call from %s</string>
+    <string name="notification_declined_call_title">Declined call</string>
     <string name="notification_push_received_title">&appName;</string>
     <string name="notification_push_received_message">Searching for new messages</string>
     <string name="notification_file_transfer_title">&appName;</string>

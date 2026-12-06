@@ -19,12 +19,15 @@
  */
 package org.linphone.ui.call.fragment
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.annotation.UiThread
 import androidx.lifecycle.ViewModelProvider
 import org.linphone.LinphoneApplication.Companion.coreContext
@@ -45,6 +48,8 @@ class IncomingCallFragment : GenericCallFragment() {
     private lateinit var binding: CallIncomingFragmentBinding
 
     private lateinit var callViewModel: CurrentCallViewModel
+
+    private var purposeBreathAnimator: ObjectAnimator? = null
 
     private val marginSize = AppUtils.getDimension(R.dimen.sliding_accept_decline_call_margin)
     private val areaSize = AppUtils.getDimension(R.dimen.call_button_size) + marginSize
@@ -123,7 +128,39 @@ class IncomingCallFragment : GenericCallFragment() {
             }
         }
 
+        callViewModel.callPurpose.observe(viewLifecycleOwner) { purpose ->
+            updatePurposeBreathingAnimation(!purpose.isNullOrEmpty())
+        }
+
         binding.bottomBar.lockedScreenBottomBar.slidingButton.setOnTouchListener(slidingButtonTouchListener)
+    }
+
+    override fun onDestroyView() {
+        stopPurposeBreathingAnimation()
+        super.onDestroyView()
+    }
+
+    private fun updatePurposeBreathingAnimation(active: Boolean) {
+        if (active) {
+            if (purposeBreathAnimator?.isRunning == true) return
+            purposeBreathAnimator = ObjectAnimator.ofFloat(binding.callPurpose, View.ALPHA, 0.42f, 1.0f).apply {
+                duration = 1100L
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = AccelerateDecelerateInterpolator()
+                start()
+            }
+        } else {
+            stopPurposeBreathingAnimation()
+        }
+    }
+
+    private fun stopPurposeBreathingAnimation() {
+        purposeBreathAnimator?.cancel()
+        purposeBreathAnimator = null
+        if (::binding.isInitialized) {
+            binding.callPurpose.alpha = 1.0f
+        }
     }
 
     override fun onResume() {

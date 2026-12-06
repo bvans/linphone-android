@@ -15,14 +15,11 @@
         android:layout_height="match_parent"
         android:background="@color/gray_900">
 
-        <com.google.android.material.progressindicator.CircularProgressIndicator
+        <org.linphone.ui.call.view.WeChatCallingDotsView
             android:id="@+id/in_progress"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="5dp"
-            android:indeterminate="true"
-            app:indicatorColor="@color/bc_white"
-            app:indicatorSize="28dp"
+            android:layout_marginBottom="10dp"
             app:layout_constraintStart_toStartOf="@id/avatar"
             app:layout_constraintEnd_toEndOf="@id/avatar"
             app:layout_constraintTop_toBottomOf="@id/call_direction_label"
@@ -50,7 +47,7 @@
             android:textColor="@color/bc_white"
             android:textSize="22sp"
             app:layout_constraintTop_toBottomOf="@id/avatar"
-            app:layout_constraintBottom_toBottomOf="@id/address"
+            app:layout_constraintBottom_toTopOf="@id/address"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent" />
 
@@ -64,6 +61,27 @@
             android:textSize="14sp"
             android:visibility="@{viewModel.hideSipAddresses || viewModel.conferenceModel.isCurrentCallInConference ? View.GONE : View.VISIBLE}"
             app:layout_constraintTop_toBottomOf="@id/name"
+            app:layout_constraintBottom_toTopOf="@id/call_purpose"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            style="@style/default_text_style"
+            android:id="@+id/call_purpose"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:layout_marginStart="28dp"
+            android:layout_marginEnd="28dp"
+            android:gravity="center"
+            android:maxLines="3"
+            android:ellipsize="end"
+            android:lineSpacingExtra="2dp"
+            android:text="@{viewModel.callPurpose}"
+            android:textColor="@color/bc_white"
+            android:textSize="15sp"
+            android:visibility="@{viewModel.callPurpose != null &amp;&amp; viewModel.callPurpose.length() > 0 ? View.VISIBLE : View.GONE, default=gone}"
+            app:layout_constraintTop_toBottomOf="@id/address"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent" />

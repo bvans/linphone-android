@@ -65,6 +65,7 @@ import org.linphone.ui.main.contacts.model.ContactAvatarModel
 import org.linphone.ui.main.history.model.NumpadModel
 import org.linphone.utils.AppUtils
 import org.linphone.utils.AudioUtils
+import org.linphone.utils.CallPurposeUtils
 import org.linphone.utils.Event
 import org.linphone.utils.LinphoneUtils
 
@@ -82,6 +83,8 @@ class CurrentCallViewModel
     val displayedName = MutableLiveData<String>()
 
     val displayedAddress = MutableLiveData<String>()
+
+    val callPurpose = MutableLiveData<String>()
 
     val isVideoEnabled = MutableLiveData<Boolean>()
 
@@ -1193,6 +1196,9 @@ class CurrentCallViewModel
         }
         displayedAddress.postValue(uri)
 
+        val purpose = CallPurposeUtils.extractPurpose(call).orEmpty()
+        callPurpose.postValue(purpose)
+
         val model = if (conferenceInfo != null) {
             coreContext.contactsManager.getContactAvatarModelForConferenceInfo(conferenceInfo)
         } else {
@@ -1203,7 +1209,10 @@ class CurrentCallViewModel
                 ContactAvatarModel(friend, address)
             } else {
                 val fakeFriend = coreContext.core.createFriend()
-                fakeFriend.name = LinphoneUtils.getDisplayName(address)
+                fakeFriend.name = CallPurposeUtils.extractCleanDisplayName(
+                    call,
+                    LinphoneUtils.getDisplayName(address)
+                )
                 fakeFriend.address = address
                 val localAccount = coreContext.core.accountList.find {
                     it.params.identityAddress?.weakEqual(address) == true

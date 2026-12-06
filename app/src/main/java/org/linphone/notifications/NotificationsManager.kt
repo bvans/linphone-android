@@ -76,6 +76,7 @@ import org.linphone.ui.main.MainActivity
 import org.linphone.ui.main.MainActivity.Companion.ARGUMENTS_CHAT
 import org.linphone.ui.main.MainActivity.Companion.ARGUMENTS_CONVERSATION_ID
 import org.linphone.utils.AppUtils
+import org.linphone.utils.CallPurposeUtils
 import org.linphone.utils.FileUtils
 import org.linphone.utils.LinphoneUtils
 import org.linphone.utils.ShortcutUtils
@@ -268,8 +269,11 @@ class NotificationsManager
                     }
                 }
                 Call.State.Released -> {
-                    if (LinphoneUtils.isCallLogMissed(call.callLog)) {
-                        showMissedCallNotification(call)
+                    val callLog = call.callLog
+                    if (LinphoneUtils.isCallLogMissed(callLog)) {
+                        showMissedCallNotification(call, isDeclined = false)
+                    } else if (callLog.dir == Call.Dir.Incoming && callLog.status == Call.Status.Declined) {
+                        showMissedCallNotification(call, isDeclined = true)
                     }
                 }
                 else -> {
@@ -775,25 +779,43 @@ class NotificationsManager
     }
 
     @WorkerThread
-    private fun showMissedCallNotification(call: Call) {
+    private fun showMissedCallNotification(call: Call, isDeclined: Boolean = false) {
         val missedCallCount: Int = coreContext.core.missedCallsCount
+        val purpose = CallPurposeUtils.extractPurpose(call)
+        val remoteAddress = call.callLog.remoteAddress
+        val conferenceInfo = call.callLog.conferenceInfo
+        val friend: Friend? = coreContext.contactsManager.findContactByAddress(remoteAddress)
+        val callerName = friend?.name ?: CallPurposeUtils.extractCleanDisplayName(
+            call,
+            LinphoneUtils.getDisplayName(remoteAddress)
+        )
+
+        val title: String
         val body: String
-        if (missedCallCount > 1) {
-            body = context.getString(R.string.notification_missed_calls)
-                .format(missedCallCount.toString())
-            Log.i("$TAG Updating missed calls notification count to $missedCallCount")
+        val badgeCount: Int
+        if (isDeclined) {
+            title = context.getString(R.string.notification_declined_call_title)
+            val baseBody = context.getString(R.string.notification_declined_call).format(callerName)
+            body = if (!purpose.isNullOrEmpty()) "$baseBody · $purpose" else baseBody
+            badgeCount = maxOf(1, missedCallCount)
+            Log.i("$TAG Creating declined call notification with body [$body]")
         } else {
-            val remoteAddress = call.callLog.remoteAddress
-            val conferenceInfo = call.callLog.conferenceInfo
-            body = if (conferenceInfo != null) {
-                context.getString(R.string.notification_missed_group_call)
-                    .format(conferenceInfo.subject ?: LinphoneUtils.getDisplayName(remoteAddress))
+            title = context.getString(R.string.notification_missed_call_title)
+            badgeCount = missedCallCount
+            if (missedCallCount > 1) {
+                body = context.getString(R.string.notification_missed_calls)
+                    .format(missedCallCount.toString())
+                Log.i("$TAG Updating missed calls notification count to $missedCallCount")
             } else {
-                val friend: Friend? = coreContext.contactsManager.findContactByAddress(remoteAddress)
-                context.getString(R.string.notification_missed_call)
-                    .format(friend?.name ?: LinphoneUtils.getDisplayName(remoteAddress))
+                val baseBody = if (conferenceInfo != null) {
+                    context.getString(R.string.notification_missed_group_call)
+                        .format(conferenceInfo.subject ?: callerName)
+                } else {
+                    context.getString(R.string.notification_missed_call).format(callerName)
+                }
+                body = if (!purpose.isNullOrEmpty()) "$baseBody · $purpose" else baseBody
+                Log.i("$TAG Creating missed call notification with title [$body]")
             }
-            Log.i("$TAG Creating missed call notification with title [$body]")
         }
 
         val pendingIntent = NavDeepLinkBuilder(context)
@@ -806,15 +828,16 @@ class NotificationsManager
             context,
             context.getString(R.string.notification_channel_missed_call_id)
         )
-            .setContentTitle(context.getString(R.string.notification_missed_call_title))
+            .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setSmallIcon(R.drawable.phone_x)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
-            .setNumber(missedCallCount)
+            .setNumber(badgeCount)
             .setContentIntent(pendingIntent)
 
         val notification = builder.build()
@@ -1454,7 +1477,11 @@ class NotificationsManager
         } else {
             val contact = friend
                 ?: coreContext.contactsManager.findContactByAddress(remoteAddress)
-            getPerson(contact, LinphoneUtils.getDisplayName(remoteAddress))
+            val cleanName = CallPurposeUtils.extractCleanDisplayName(
+                call,
+                LinphoneUtils.getDisplayName(remoteAddress)
+            )
+            getPerson(contact, cleanName)
         }
 
         val isVideo = LinphoneUtils.isVideoEnabled(call)
@@ -1498,6 +1525,7 @@ class NotificationsManager
             "Creating notification for ${if (isIncoming) "[incoming] " else ""}[${if (isConference) "conference" else "call"}] with video [${if (isVideo) "enabled" else "disabled"}] on channel [$channel] with importance [$importance]"
         )
 
+        val callPurpose = if (isIncoming) CallPurposeUtils.extractPurpose(call) else null
         val builder = NotificationCompat.Builder(
             context,
             channelId
@@ -1509,6 +1537,9 @@ class NotificationsManager
                 Log.e(
                     "$TAG Can't use notification call style: $iae"
                 )
+            }
+            if (!callPurpose.isNullOrEmpty()) {
+                setContentText(callPurpose)
             }
             setColor(context.resources.getColor(R.color.gray_600, context.theme))
             setColorized(true)
