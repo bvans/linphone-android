@@ -4,6 +4,7 @@ kotlin = "2.4.21"
 gmsGoogleServices = "4.5.0"
 firebaseCrashlytics = "3.0.8"
 firebaseBomVersion = "35.1.0"
+playServicesCloudMessaging = "17.4.0"
 #noinspection NewerVersionAvailable
 ktlint = "12.3.0"
 
@@ -58,6 +59,7 @@ androidx-car = { group = "androidx.car.app", name = "app", version.ref = "car" }
 
 google-firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBomVersion" }
 google-firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
+google-play-services-cloud-messaging = { group = "com.google.android.gms", name = "play-services-cloud-messaging", version.ref = "playServicesCloudMessaging" }
 google-firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics-ndk" }
 google-flexbox = { group = "com.google.android.flexbox", name = "flexbox", version.ref = "flexbox" }
 google-material = { group = "com.google.android.material", name = "material", version.ref = "material" }

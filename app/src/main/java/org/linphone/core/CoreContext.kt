@@ -52,6 +52,7 @@ import org.linphone.LinphoneApplication.Companion.corePreferences
 import org.linphone.compatibility.Compatibility
 import org.linphone.contacts.ContactsManager
 import org.linphone.core.tools.Log
+import org.linphone.notifications.GmsFcmTokenHelper
 import org.linphone.notifications.NotificationsManager
 import org.linphone.telecom.TelecomManager
 import org.linphone.utils.ActivityMonitor
@@ -831,66 +832,81 @@ class CoreContext
     private fun ensureFcmPushConfigured() {
         core.isPushNotificationEnabled = true
 
-        Log.i("$TAG Fetching FCM token explicitly to configure push notifications")
-        FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-            if (!task.isSuccessful) {
-                Log.e("$TAG Failed to fetch FCM token: ${task.exception}")
-                return@addOnCompleteListener
+        val senderId = GmsFcmTokenHelper.resolveSenderId(context)
+        Log.i("$TAG Fetching FCM token via GMS local IPC (proxy-free) to configure push notifications")
+        GmsFcmTokenHelper.fetchToken(context) { token, error ->
+            if (!token.isNullOrEmpty()) {
+                applyFcmToken(token, senderId, "GMS IPC")
+                return@fetchToken
             }
 
-            val token = task.result
-            if (token.isNullOrEmpty()) {
-                Log.e("$TAG Fetched FCM token is null or empty")
-                return@addOnCompleteListener
+            Log.w("$TAG GMS IPC token fetch failed [$error], checking cache and FirebaseMessaging fallback")
+            val cachedToken = GmsFcmTokenHelper.getCachedToken(context, senderId)
+            if (!cachedToken.isNullOrEmpty()) {
+                applyFcmToken(cachedToken, senderId, "GMS IPC cache")
             }
 
-            postOnCoreThread { core ->
-                val senderIdRes = context.resources.getIdentifier(
-                    "gcm_defaultSenderId",
-                    "string",
-                    context.packageName
-                )
-                val senderId = if (senderIdRes != 0) context.getString(senderIdRes) else ""
-
-                val previousPrid = core.pushNotificationConfig?.prid
-                val wasAvailable = core.isPushNotificationAvailable
-
-                core.isPushNotificationEnabled = true
-                core.didRegisterForRemotePushWithStringifiedToken(token)
-
-                val currentConfig = core.pushNotificationConfig
-                if (currentConfig != null) {
-                    if (currentConfig.provider.isNullOrEmpty()) {
-                        currentConfig.provider = "fcm"
+            try {
+                FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                    if (!task.isSuccessful) {
+                        Log.e("$TAG Fallback FirebaseMessaging token fetch failed: ${task.exception}")
+                        return@addOnCompleteListener
                     }
-                    if (currentConfig.param.isNullOrEmpty() && senderId.isNotEmpty()) {
-                        currentConfig.param = senderId
+
+                    val fallbackToken = task.result
+                    if (fallbackToken.isNullOrEmpty()) {
+                        Log.e("$TAG Fallback FirebaseMessaging token is null or empty")
+                        return@addOnCompleteListener
                     }
-                    if (currentConfig.prid != token) {
-                        currentConfig.prid = token
-                    }
+
+                    applyFcmToken(fallbackToken, senderId, "FirebaseMessaging fallback")
                 }
+            } catch (t: Throwable) {
+                Log.e("$TAG Fallback FirebaseMessaging.getInstance() threw: $t")
+            }
+        }
+    }
 
-                val finalConfig = core.pushNotificationConfig
-                Log.i(
-                    "$TAG FCM push configured: available=[${core.isPushNotificationAvailable}], provider=[${finalConfig?.provider}], param=[${finalConfig?.param}], pridLength=[${finalConfig?.prid?.length ?: 0}]"
-                )
+    private fun applyFcmToken(token: String, senderId: String, source: String) {
+        postOnCoreThread { core ->
+            val previousPrid = core.pushNotificationConfig?.prid
+            val wasAvailable = core.isPushNotificationAvailable
 
-                var updatedAccount = false
-                for (account in core.accountList) {
-                    val params = account.params
-                    val domain = params.identityAddress?.domain
-                    if (domain in corePreferences.pushNotificationCompatibleDomains && !params.pushNotificationAllowed) {
-                        val clonedParams = params.clone()
-                        clonedParams.pushNotificationAllowed = true
-                        account.params = clonedParams
-                        updatedAccount = true
-                    }
+            core.isPushNotificationEnabled = true
+            core.didRegisterForRemotePushWithStringifiedToken(token)
+
+            val currentConfig = core.pushNotificationConfig
+            if (currentConfig != null) {
+                if (currentConfig.provider.isNullOrEmpty()) {
+                    currentConfig.provider = "fcm"
                 }
-
-                if (token != previousPrid || !wasAvailable || updatedAccount) {
-                    core.refreshRegisters()
+                if (currentConfig.param.isNullOrEmpty() && senderId.isNotEmpty()) {
+                    currentConfig.param = senderId
                 }
+                if (currentConfig.prid != token) {
+                    currentConfig.prid = token
+                }
+            }
+
+            val finalConfig = core.pushNotificationConfig
+            Log.i(
+                "$TAG FCM push configured via [$source]: available=[${core.isPushNotificationAvailable}], provider=[${finalConfig?.provider}], param=[${finalConfig?.param}], pridLength=[${finalConfig?.prid?.length ?: 0}]"
+            )
+
+            var updatedAccount = false
+            for (account in core.accountList) {
+                val params = account.params
+                val domain = params.identityAddress?.domain
+                if (domain in corePreferences.pushNotificationCompatibleDomains && !params.pushNotificationAllowed) {
+                    val clonedParams = params.clone()
+                    clonedParams.pushNotificationAllowed = true
+                    account.params = clonedParams
+                    updatedAccount = true
+                }
+            }
+
+            if (token != previousPrid || !wasAvailable || updatedAccount) {
+                core.refreshRegisters()
             }
         }
     }
